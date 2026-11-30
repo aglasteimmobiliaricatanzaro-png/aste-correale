@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Area riservata – Correale Consulting</title>
 <style>
+  a.cli{display:inline-block;margin-top:6px;padding:3px 8px;border:1px solid #a32020;border-radius:6px;color:#a32020;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap}
   :root{--blu:#12355b;--blu2:#1f5a94;--chiaro:#eef3f8;--riga:#d5dde6;--testo:#1c2430;--grigio:#5b6675;--att:#b4530a;--attbg:#fff5e8;--ok:#1d6b3a;--okbg:#e8f4ec;--rosso:#a32020;--rossobg:#fdeaea}
   *{box-sizing:border-box}
   html,body{background:#e6ebf1}
@@ -602,6 +603,13 @@
     else { document.execCommand('copy'); fatto(); }
   }
   function apriPdf(a) {
+    var nome = a.getAttribute('data-nome');
+    if (nome) {   // PDF cliente: si scarica con un nome leggibile, pronto da inviare
+      urlFile(a.getAttribute('data-f'), 'application/pdf').then(function (u) {
+        var x = document.createElement('a'); x.href = u; x.download = nome; document.body.appendChild(x); x.click(); x.remove();
+      }).catch(function () { alert('Non riesco a scaricare il PDF.'); });
+      return;
+    }
     var w = window.open('', '_blank');
     if (w) w.document.write('<p style="font-family:sans-serif;padding:20px">Apertura del resoconto…</p>');
     urlFile(a.getAttribute('data-f'), 'application/pdf').then(function (u) {
@@ -805,9 +813,12 @@
           if (FILE[f]) img = '<div class="img" data-f="' + esc(f) + '"><img alt=""><div><a class="scarica" download="' + nome + '">Caricamento…</a><br><a class="apri" target="_blank" hidden>Apri</a></div></div>';
         }
         var soc = l.social ? '<details class="soc"><summary>Descrizione Social ▾</summary>' + rigaRisparmio(l) + '<textarea readonly rows="3">' + esc(l.social.trim()) + '</textarea><button type="button" class="copia">Copia testo</button>' + bottonePost(r, l) + img + '</details>' : '';
+        var fc = r.cartella + '/PDF cliente/Lotto ' + String(l.numero).replace(/[\\/:*?"<>|]/g, '_') + '.pdf';
+        var nomeCli = ('Resoconto ' + (LT.length > 1 ? 'lotto ' + l.numero + ' ' : '') + (l.indirizzo || l.nome || '') + ' ' + (l.comune || '')).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
+        var cli = FILE[fc] ? '<br><a href="#" class="cli" data-pdf data-f="' + esc(fc) + '" data-nome="' + esc(nomeCli) + '" title="PDF del solo lotto, con l\'avvertenza: non sostituisce sopralluogo e Scheda di fattibilità">PDF cliente</a>' : '';
         var kl = r.cartella + '|' + l.numero, ln = nascosta(kl);
         var bl = LT.length > 1 ? '<br><button type="button" class="mini chiaro" style="margin-top:6px" data-az="' + (ln ? 'mostra' : 'nascondi') + '" data-k="' + esc(kl) + '" title="' + (ln ? 'Rimette il lotto nell\'elenco' : 'Toglie solo questo lotto dall\'elenco') + '">' + (ln ? 'Mostra' : 'Nascondi') + '</button>' : '';
-        h.push('<tr' + (ln ? ' class="nascosto"' : '') + '><td data-e="Lotto"><span class="lotto">' + l.numero + '</span>' + bl + '</td><td><b>' + l.nome + '</b>' + (l.comune ? '<br><small style="color:var(--grigio)">' + l.comune + '</small>' : '') + soc + '</td><td data-e="Quota">' + (l.quota || '—') + '</td>' +
+        h.push('<tr' + (ln ? ' class="nascosto"' : '') + '><td data-e="Lotto"><span class="lotto">' + l.numero + '</span>' + bl + cli + '</td><td><b>' + l.nome + '</b>' + (l.comune ? '<br><small style="color:var(--grigio)">' + l.comune + '</small>' : '') + soc + '</td><td data-e="Quota">' + (l.quota || '—') + '</td>' +
           '<td class="n" data-e="Stima">' + e(l.stima) + (l.stimaNota ? '<br><small>(' + l.stimaNota + ')</small>' : '') + '</td><td class="n" data-e="Base d\'asta">' + e(l.base) + '</td><td class="n" data-e="Offerta minima"><b class="omin">' + e(l.offertaMinima) + '</b>' + sconto + '</td>' +
           '<td data-e="Valutazione">' + val + '</td><td class="' + st[1] + '" data-e="Stato">' + st[0] + (l.statoNota ? '<br><small>' + l.statoNota + '</small>' : '') + '</td><td data-e="Annuncio">' + cod + '</td></tr>');
       });
