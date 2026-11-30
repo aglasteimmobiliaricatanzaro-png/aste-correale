@@ -188,8 +188,9 @@
         <input id="linkAsta" type="url" inputmode="url" placeholder="Incolla qui il link della scheda dell'asta (https://…)" autocomplete="off">
         <button type="submit">Procedi</button>
       </form>
-      <div class="msg" id="msgAggiungi">Il link entra in coda: il resoconto lo prepara Claude quando gli scrivi "nuove perizie".</div>
+      <div class="msg" id="msgAggiungi">Il robot del PC scarica i documenti entro 15 minuti; Claude prepara i resoconti ogni giorno alle 13, oppure entro circa un'ora se premi «Prepara adesso».</div>
       <div class="coda" id="coda"></div>
+      <div id="boxPrepara" hidden style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" id="prepara" class="mini">Prepara adesso i resoconti</button><span class="msg" id="msgPrepara"></span></div>
     </div>
     <div class="tessere" id="tessere"></div>
     <div class="filtri">
@@ -478,7 +479,23 @@
         '<small style="color:var(--grigio)">' + new Date(v.quando).toLocaleDateString('it-IT') + '</small>' +
         (v.stato !== 'in lavorazione' ? '<button type="button" class="mini chiaro" data-togli="' + esc(v.id) + '">Togli</button>' : '') + '</div>';
     }).join('');
+    var attesa = voci.filter(function (v) { return v.stato !== 'fatto'; });
+    var gia = attesa.length && attesa.every(function (v) { return /^Richiesto/.test(v.messaggio || ''); });
+    $('boxPrepara').hidden = !attesa.length;
+    $('boxPrepara').style.display = attesa.length ? 'flex' : 'none';
+    $('prepara').disabled = !!gia;
+    $('prepara').textContent = gia ? 'Richiesta inviata' : 'Prepara adesso i resoconti';
   }
+  $('prepara').addEventListener('click', function () {
+    var attesa = (AREA.coda || []).filter(function (v) { return v.stato !== 'fatto' && !/^Richiesto/.test(v.messaggio || ''); });
+    var quando = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    $('msgPrepara').textContent = 'Invio…';
+    attesa.reduce(function (p, v) {
+      return p.then(function () { return opArea({ op: 'coda~', id: v.id, messaggio: 'Richiesto adesso (' + quando + '): Claude lo prepara entro circa un\'ora' }); });
+    }, Promise.resolve()).then(function () {
+      $('msgPrepara').textContent = 'Fatto: Claude se ne occupa entro circa un\'ora (il PC dell\'ufficio deve restare acceso).';
+    }).catch(function (e) { $('msgPrepara').textContent = e.message; });
+  });
   $('fAggiungi').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var u = $('linkAsta').value.trim(), m = $('msgAggiungi');
@@ -486,7 +503,7 @@
     m.className = 'msg'; m.textContent = 'Invio…';
     opArea({ op: 'coda+', url: u }).then(function () {
       $('linkAsta').value = ''; m.className = 'msg';
-      m.textContent = 'Link in coda. Scrivi a Claude "nuove perizie": scaricherà i documenti, preparerà il resoconto e lo aggiungerà qui.';
+      m.textContent = 'Link in coda. Il robot scarica i documenti; il resoconto arriva alle 13, o prima se premi «Prepara adesso».';
     }).catch(function (e) { m.className = 'msg err'; m.textContent = e.message; });
   });
   $('coda').addEventListener('click', function (ev) {
