@@ -53,6 +53,34 @@
   .vdett .lnk{font-size:13px;font-weight:600;color:#6d28d9;border:1px solid #c4b5fd;background:#f5f3ff;border-radius:6px;padding:7px 12px;text-decoration:none;cursor:pointer} .vdett .lnk:hover{background:#ede9fe}
   .vdett img.vth{height:44px;width:auto;border-radius:5px;border:1px solid var(--bordo,#d0d5dd);object-fit:cover}
   .vdett .nota{flex-basis:100%;font-size:12.5px;color:var(--grigio)}
+  /* mappa aste (dati CRM AGL) */
+  #mappa{display:none} body.vmappa #mappa{display:block} body.vmappa #archivio{display:none!important}
+  .mtab{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .mtab button{font:inherit;font-weight:600;font-size:14px;border:1px solid var(--riga);background:#fff;color:var(--blu);border-radius:8px;padding:8px 14px;cursor:pointer}
+  .mtab button.on{background:var(--blu);color:#fff;border-color:var(--blu)} .mtab button small{font-weight:400;opacity:.8;margin-left:4px}
+  .mgriglia{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start}
+  .mbox{background:#fff;border-radius:10px;padding:10px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+  #mSvg{width:100%;height:auto;max-height:78vh;display:block}
+  #mSvg path{stroke:#fff;stroke-width:1.2;cursor:pointer} #mSvg path:hover{stroke:#12355b;stroke-width:2.5}
+  #mSvg path.sel{stroke:#d92d20;stroke-width:3}
+  #mSvg text{font:600 19px "Segoe UI",Arial,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none;fill:#0b2e1a;paint-order:stroke;stroke:#fff;stroke-width:3px}
+  #mSvg text.chiaro{fill:#fff;stroke:#0b3d20}
+  .mleg{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--grigio);margin:6px 4px 0;flex-wrap:wrap}
+  .mleg i{display:inline-block;width:22px;height:12px;border-radius:2px;vertical-align:middle}
+  .mlato section{background:#fff;border-radius:10px;padding:12px 14px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:12px}
+  .mlato h3{margin:0 0 8px;color:var(--blu);font-size:16px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .mlato h3 small{font-weight:400;color:var(--grigio);font-size:12.5px}
+  .mlato h3 button{font:inherit;font-size:12px;border:1px solid var(--riga);background:#fff;border-radius:6px;padding:2px 8px;cursor:pointer;color:var(--grigio)}
+  .mlista{list-style:none;margin:0;padding:0;max-height:60vh;overflow:auto}
+  .mlista li{border-top:1px solid var(--riga);padding:8px 2px;display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+  .mlista li:first-child{border-top:0}
+  .mlista .ind{font-weight:600} .mlista .pr{font-weight:700;color:var(--blu);text-align:right;white-space:nowrap}
+  .mlista .dt{font-size:12.5px;color:var(--grigio)} .mlista a{font-size:12.5px;font-weight:600;color:var(--blu2);text-align:right;white-space:nowrap}
+  .mlista .bad{font-size:10.5px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:6px;background:var(--okbg);color:var(--ok)}
+  .mlista .bad.nuovo{background:#d92d20;color:#fff}
+  .mvuoto{color:var(--grigio);font-size:13px}
+  .mfonte{font-size:12px;color:var(--grigio);margin:8px 2px}
+  @media (max-width:860px){.mgriglia{grid-template-columns:1fr}}
   /* archivio */
   .tessere{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
   .tessera{background:#fff;border-radius:8px;padding:10px 14px;border-top:4px solid var(--blu2)}
@@ -169,6 +197,7 @@
 <!-- Sezioni dell'area riservata: per aggiungerne una, aggiungere un link qui -->
 <nav id="menu" hidden><div class="dentro">
   <a class="attiva" href="#" data-vista="archivio">Archivio aste</a>
+  <a href="#mappa" data-vista="mappa">Mappa aste</a>
   <a href="#vivacizzabili" data-vista="viv">Vivacizzabili</a>
   <a id="vaiStudio" href="https://studio-social.agl-correale.workers.dev" target="_blank" rel="noopener">Studio Social ↗</a>
 </div></nav></header>
@@ -217,6 +246,18 @@
       <label class="mostraNasc"><input type="checkbox" id="mostraNasc"> Mostra nascoste ed eliminate</label>
     </div>
     <div id="lista"></div>
+  </div>
+  <div id="mappa">
+    <div class="mtab" id="mTab"></div>
+    <div class="mgriglia">
+      <div class="mbox"><svg id="mSvg" role="img" aria-label="Mappa dei comuni della provincia di Catanzaro"></svg>
+        <div class="mleg" id="mLeg"></div></div>
+      <aside class="mlato">
+        <section id="mComune" hidden></section>
+        <section><h3>Novità della settimana</h3><div id="mNovita"></div></section>
+      </aside>
+    </div>
+    <p class="mfonte" id="mFonte"></p>
   </div>
   <div id="viv">
     <details class="agg"><summary>📥 Aggiorna l'elenco con la nuova mail AGL</summary>
@@ -455,8 +496,10 @@
   document.getElementById('menu').addEventListener('click', function (ev) {
     var a = ev.target.closest && ev.target.closest('a[data-vista]'); if (!a) return;
     ev.preventDefault();
-    var v = a.getAttribute('data-vista') === 'viv';
+    var vi = a.getAttribute('data-vista'), v = vi === 'viv';
     document.body.classList.toggle('vviv', v);
+    document.body.classList.toggle('vmappa', vi === 'mappa');
+    if (vi === 'mappa' && window.disegnaMappa) window.disegnaMappa();
     [].forEach.call(document.querySelectorAll('#menu a[data-vista]'), function (x) { x.classList.toggle('attiva', x === a); });
     if (v) disegnaViv();
     window.scrollTo(0, 0);
@@ -846,6 +889,83 @@
     });
     $('lista').innerHTML = h.join('') || '<div class="vuoto">Nessun immobile corrisponde ai filtri.</div>';
   }
+})();
+</script>
+<script>
+// ---------- Mappa aste: tutte le aste della provincia di Catanzaro dal report del CRM AGL (_sistema\mappa-aste.json) ----------
+(function () {
+  var TIPI = [['R', 'Residenziale'], ['C', 'Commerciale'], ['I', 'Industriale'], ['T', 'Terreni']];
+  var tipo = 'R', sel = null, NS = 'http://www.w3.org/2000/svg';
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+  function eur(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €'; }
+  function dataIt(d) { var m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
+  function oggi() { var d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function attive() { var M = window.MAPPA_ASTE, o = oggi(); return M ? M.aste.filter(function (a) { return !a.d || a.d >= o; }) : []; }
+  function linkArchivio() {
+    var s = {}; (window.ARCHIVIO || []).forEach(function (r) { if (r.link) s[r.link] = 1; (r.lotti || []).forEach(function (l) { (l.codici || []).forEach(function (c) { if (c.url) s[c.url] = 1; }); }); });
+    return s;
+  }
+  function colore(n, max) {
+    if (!n) return '#eef1f4';
+    var t = max > 1 ? Math.log(n) / Math.log(max) : 1, a = [199, 233, 192], b = [0, 90, 50];
+    return 'rgb(' + a.map(function (v, i) { return Math.round(v + (b[i] - v) * t); }).join(',') + ')';
+  }
+  function riga(a, arch, nuovo, conComune) {
+    return '<li><span class="ind">' + (conComune ? esc(a.c) + ' · ' : '') + esc(a.i || 'Indirizzo non indicato') +
+      (arch[a.l] ? '<span class="bad">In archivio</span>' : '') + (nuovo ? '<span class="bad nuovo">NUOVA</span>' : '') + '</span>' +
+      '<span class="pr">' + eur(a.p) + '</span>' +
+      '<span class="dt">Asta ' + dataIt(a.d) + (a.o && a.o !== '00:00' ? ' ore ' + esc(a.o) : '') + (!conComune ? '' : ' · ' + TIPI.filter(function (t) { return t[0] === a.t; })[0][1]) + '</span>' +
+      '<a href="' + esc(a.l) + '" target="_blank" rel="noopener">Vai all\'asta ↗</a></li>';
+  }
+  function eNuova(a, M) { var lim = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10); return a.v > M.iniziale && a.v >= lim; }
+  function disegna() {
+    var M = window.MAPPA_ASTE, G = window.COMUNI_CZ, svg = $('mSvg');
+    if (!M || !G) { $('mTab').innerHTML = '<p class="mvuoto">Dati della mappa non ancora caricati.</p>'; return; }
+    var tutte = attive(), arch = linkArchivio();
+    $('mTab').innerHTML = TIPI.map(function (t) {
+      var n = tutte.filter(function (a) { return a.t === t[0]; }).length;
+      return '<button type="button" data-t="' + t[0] + '" class="' + (t[0] === tipo ? 'on' : '') + '">' + t[1] + '<small>' + n + '</small></button>';
+    }).join('');
+    var L = tutte.filter(function (a) { return a.t === tipo; }), per = {};
+    L.forEach(function (a) { (per[a.c] = per[a.c] || []).push(a); });
+    var max = 0; Object.keys(per).forEach(function (c) { max = Math.max(max, per[c].length); });
+    svg.setAttribute('viewBox', '0 0 ' + G.w + ' ' + G.h);
+    svg.innerHTML = '';
+    var gt = document.createElementNS(NS, 'g');
+    G.c.forEach(function (c) {
+      var n = (per[c.n] || []).length, p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', c.d); p.setAttribute('fill', colore(n, max)); p.setAttribute('data-c', c.n);
+      if (c.n === sel) p.setAttribute('class', 'sel');
+      var ti = document.createElementNS(NS, 'title'); ti.textContent = c.n + ': ' + (n === 1 ? '1 asta' : n + ' aste'); p.appendChild(ti);
+      svg.appendChild(p);
+      if (n) { var t = document.createElementNS(NS, 'text'); t.setAttribute('x', c.x); t.setAttribute('y', c.y); t.textContent = n; if (max > 1 && Math.log(n) / Math.log(max) > .55) t.setAttribute('class', 'chiaro'); gt.appendChild(t); }
+    });
+    svg.appendChild(gt);
+    $('mLeg').innerHTML = '<span><i style="background:' + colore(0, max) + '"></i> nessuna</span><span><i style="background:' + colore(1, max) + '"></i> 1</span>' +
+      (max > 1 ? '<span><i style="background:' + colore(max, max) + '"></i> ' + max + '</span>' : '') +
+      '<span>· ' + L.length + ' aste in ' + Object.keys(per).length + ' comuni · clicca un comune per l\'elenco</span>';
+    // elenco del comune scelto
+    var box = $('mComune');
+    if (sel) {
+      var C = (per[sel] || []).slice().sort(function (a, b) { return (a.d + a.o).localeCompare(b.d + b.o); });
+      box.hidden = false;
+      box.innerHTML = '<h3>' + esc(sel) + ' <small>' + (C.length === 1 ? '1 asta' : C.length + ' aste') + '</small><button type="button" data-chiudi>Chiudi</button></h3>' +
+        (C.length ? '<ul class="mlista">' + C.map(function (a) { return riga(a, arch, eNuova(a, M), false); }).join('') + '</ul>' : '<p class="mvuoto">Nessuna asta di questo tipo nel comune.</p>');
+    } else box.hidden = true;
+    // novita' della settimana (tutti i tipi)
+    var N = tutte.filter(function (a) { return eNuova(a, M); }).sort(function (a, b) { return b.v.localeCompare(a.v) || a.c.localeCompare(b.c); });
+    $('mNovita').innerHTML = N.length ? '<ul class="mlista">' + N.map(function (a) { return riga(a, arch, false, true).replace('<span class="dt">', '<span class="dt">Inserita il ' + dataIt(a.v) + ' · '); }).join('') + '</ul>' :
+      '<p class="mvuoto">' + (M.iniziale >= new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10) ? 'L\'elenco è stato caricato per la prima volta il ' + dataIt(M.iniziale) + ': da qui in avanti compaiono le aste nuove.' : 'Nessuna asta nuova negli ultimi 7 giorni.') + '</p>';
+    $('mFonte').textContent = 'Fonte: ' + (M.fonte || 'CRM AGL') + ' · aggiornata il ' + dataIt(M.aggiornata) + ' · prezzo indicato dal CRM (di solito la base d\'asta) · aste già passate escluse.';
+  }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target; if (!t.closest || !t.closest('#mappa')) return;
+    var b = t.closest('button[data-t]'); if (b) { tipo = b.getAttribute('data-t'); disegna(); return; }
+    if (t.closest('[data-chiudi]')) { sel = null; disegna(); return; }
+    var p = t.closest('path[data-c]'); if (p) { sel = p.getAttribute('data-c'); disegna(); if (window.innerWidth <= 860) $('mComune').scrollIntoView({ behavior: 'smooth' }); }
+  });
+  window.disegnaMappa = disegna;
 })();
 </script>
 </body>
