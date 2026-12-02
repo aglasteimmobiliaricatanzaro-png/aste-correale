@@ -514,11 +514,19 @@
   }
   var ST_CODA = { 'da elaborare': ['att', 'In coda'], 'in lavorazione': ['lav', 'In lavorazione'], 'errore': ['err', 'Problema'], 'fatto': ['ok', 'Resoconto pronto'] };
   function disegnaCoda() {
-    var voci = (AREA.coda || []).filter(function (v) { return v.stato !== 'fatto' || Date.now() - new Date(v.aggiornato || v.quando) < 7 * 86400000; });
-    $('coda').innerHTML = voci.slice().reverse().map(function (v) {
+    // elenco: solo i link ancora da lavorare; i completati si riducono a UNA notifica (l'ultima, o l'ultimo gruppo)
+    var tutte = AREA.coda || [];
+    var voci = tutte.filter(function (v) { return v.stato !== 'fatto'; });
+    var ora = function (v) { return new Date(v.aggiornato || v.quando).getTime() || 0; };
+    var fatte = tutte.filter(function (v) { return v.stato === 'fatto'; }).sort(function (x, y) { return ora(y) - ora(x); });
+    var ultimo = fatte.length ? ora(fatte[0]) : 0;
+    var gruppo = fatte.filter(function (v) { return ultimo - ora(v) < 3600000; });
+    var nomi = gruppo.map(function (v) { return v.cartella || v.origine || ''; }).filter(Boolean);
+    var notifica = nomi.length ? '<div class="st ok" style="font-weight:700;color:var(--ok)">Caricate perizie rif. ' + nomi.map(esc).join(' · ') + '</div>' : '';
+    $('coda').innerHTML = notifica + voci.slice().reverse().map(function (v) {
       var s = ST_CODA[v.stato] || ['att', v.stato];
       return '<div><span class="st ' + s[0] + '">' + s[1] + '</span><a href="' + esc(v.url) + '" target="_blank" rel="noopener">' + esc(v.url) + '</a>' +
-        (v.cartella ? '<b>' + esc(v.cartella) + '</b>' : '') + (v.messaggio ? '<span style="flex-basis:100%">' + esc(v.messaggio) + '</span>' : '') +
+        (v.messaggio ? '<span style="flex-basis:100%">' + esc(v.messaggio) + '</span>' : '') +
         '<small style="color:var(--grigio)">' + new Date(v.quando).toLocaleDateString('it-IT') + '</small>' +
         (v.stato !== 'in lavorazione' ? '<button type="button" class="mini chiaro" data-togli="' + esc(v.id) + '">Togli</button>' : '') + '</div>';
     }).join('');
