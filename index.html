@@ -172,6 +172,21 @@
   .mostraNasc{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--grigio)}
   .filtri .mostraNasc input{flex:none;min-width:0;width:auto}
   .attesa{text-align:center;color:var(--grigio);padding:40px}
+  /* stato sui social e aste passate */
+  #socialBar{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.08);display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-left:6px solid var(--blu2)}
+  #socialBar:empty{display:none} #socialBar .sb1{font-size:15px;color:var(--grigio)} #socialBar .sb1 b{font-size:26px;color:var(--blu);margin-right:4px}
+  #socialBar .sbm{flex:1;min-width:140px;height:12px;background:var(--chiaro);border-radius:6px;overflow:hidden} #socialBar .sbm i{display:block;height:100%;background:#16794a;border-radius:6px}
+  #socialBar .sb2{display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:100%;font-size:12.5px;color:var(--grigio)}
+  #socialBar.tutte{border-left-color:#16794a} #socialBar.vuota{border-left-color:var(--rosso)}
+  .spill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 10px;white-space:nowrap}
+  .sp-pub{background:#dcf3e6;color:#16794a} .sp-prog{background:#dbe7ff;color:#1d4ed8} .sp-bozza{background:#eceff3;color:#4b5563} .sp-da{background:#fde7d6;color:#b4530a} .sp-np{background:#e5e7eb;color:#6b7280;text-decoration:line-through}
+  .es-agg{background:#dcf3e6;color:#16794a} .es-des{background:#fff1d6;color:#a15c00} .es-rin{background:#e8e8fb;color:#4338ca} .es-rev{background:#eceff3;color:#4b5563} .es-da{background:var(--rossobg);color:var(--rosso)}
+  details.asta.cd-pub .capo{background:#f2fbf5} details.asta.cd-par .capo{background:#f1f6ff} details.asta.cd-da .capo{background:#fff8f2} details.asta.cd-np .capo{background:#f3f4f6}
+  details.passate{margin:18px 0 10px} details.passate>summary{cursor:pointer;font-weight:700;color:var(--blu);font-size:16px;padding:10px 14px;background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08);list-style:none}
+  details.passate>summary::-webkit-details-marker{display:none} details.passate>summary::before{content:"▸ "} details.passate[open]>summary::before{content:"▾ "} details.passate>summary .spill{margin-left:6px;font-weight:700}
+  details.passate[open]>summary{margin-bottom:12px}
+  label.np{display:inline-flex;gap:5px;align-items:center;font-size:11.5px;color:var(--grigio);margin-top:6px;cursor:pointer;font-weight:400} label.np input{width:auto;margin:0}
+  select.esito{font:inherit;font-size:12px;margin-top:6px;padding:3px 4px;border:1px solid var(--riga);border-radius:6px;max-width:150px}
   @media (max-width:900px){.tessere{grid-template-columns:repeat(2,1fr)}}
   @media (max-width:760px){
     .capo{gap:10px;padding:12px}
@@ -222,6 +237,7 @@
       <div id="boxPrepara" hidden style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" id="prepara" class="mini">Prepara adesso i resoconti</button><span class="msg" id="msgPrepara"></span></div>
     </div>
     <div class="tessere" id="tessere"></div>
+    <div id="socialBar"></div>
     <div class="filtri">
       <input id="cerca" type="search" placeholder="Cerca via, comune, immobile, codice…">
       <select id="fComune"><option value="">Tutti i comuni</option></select>
@@ -351,7 +367,7 @@
     });
   }
   // ---------- dati condivisi sul server: coda dei link, aste nascoste/eliminate ----------
-  var AREA = { coda: [], nascoste: {}, eliminate: {}, sopralluoghi: [] }, areaOk = false;
+  var AREA = { coda: [], nascoste: {}, eliminate: {}, sopralluoghi: [], nonPubblicabili: {}, esiti: {} }, areaOk = false;
   function caricaArea() {
     if (!CH) return;
     fetch(STUDIO + '/api/area/dati', { headers: { 'x-chiave-area': CH }, cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (a) {
@@ -714,11 +730,14 @@
         var p;
         if (tipo === 'nascondi') p = opArea({ op: 'nascondi', chiave: k, valore: true });
         else if (tipo === 'mostra') p = opArea({ op: 'nascondi', chiave: k, valore: false });
+        else if (tipo === 'nonpub' || tipo === 'pubblicabile') {
+          p = (az.getAttribute('data-ks') || '').split(';;').filter(Boolean).reduce(function (pr, kk) { return pr.then(function () { return opArea({ op: 'nonpub', chiave: kk, valore: tipo === 'nonpub' }); }); }, Promise.resolve());
+        }
         else if (tipo === 'elimina') {
           if (!confirm('Eliminare dall\'archivio questa asta?\n\nSparisce dall\'elenco; resoconto e documenti non vengono cancellati (finiscono tra le eliminate e si possono ripristinare).')) return;
           p = opArea({ op: 'elimina', cartella: k, valore: true });
         } else if (tipo === 'ripristina') p = opArea({ op: 'elimina', cartella: k, valore: false });
-        if (p) p.catch(function (e) { alert(e.message); });
+        if (p) p.catch(function (e) { alert(messaggioErrore(e)); });
         return;
       }
       if (t.closest && t.closest('.capo a.vai')) { ev.stopPropagation(); return; }
@@ -728,6 +747,11 @@
       if (t.matches && t.matches('.soc button.post')) { pubblicaPost(t); return; }
       if (t.matches && t.matches('.soc button.copia')) { copia(t); return; }
       if (t.closest && t.closest('summary .chip a, .capo a[target]')) ev.stopPropagation();
+    });
+    $('lista').addEventListener('change', function (ev) {
+      var t = ev.target;
+      if (t.matches && t.matches('input[data-np]')) { opArea({ op: 'nonpub', chiave: t.getAttribute('data-k'), valore: t.checked }).catch(function (e) { t.checked = !t.checked; alert(messaggioErrore(e)); }); }
+      else if (t.matches && t.matches('select[data-es]')) { opArea({ op: 'esito', chiave: t.getAttribute('data-k'), esito: t.value, da: 'archivio' }).catch(function (e) { alert(messaggioErrore(e)); }); }
     });
     $('lista').addEventListener('toggle', function (ev) {
       var d = ev.target;
@@ -764,7 +788,7 @@
     var st = AGL.stato(l);
     if (l.stato !== 'in_asta') return st;
     var a = AGL.astaDi(r, l), fine = AGL.momento(a.data, '23:59'), term = AGL.momento(a.termineOfferte, a.oraTermine);
-    if (fine && Date.now() > fine) return ['Asta conclusa: esito da aggiornare', 'st-att'];
+    if (fine && Date.now() > fine) { var es = esitoDi(r, l); return es ? [ESITI[es], es === 'aggiudicata' ? 'st-ok' : 'st-no'] : ['Asta conclusa: esito da aggiornare', 'st-att']; }
     if (term && Date.now() > term) return ['Offerte chiuse, gara il ' + d(a.data), 'st-att'];
     return st;
   }
@@ -772,12 +796,53 @@
   var TIPI = { residenziale: 'Residenziale', commerciale: 'Commerciale', industriale: 'Industriale', terreni: 'Terreni' };
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
 
+  // ---------- esito delle aste passate, stato sui social, "non pubblicabile" ----------
+  var ESITI = { aggiudicata: 'Aggiudicata', deserta: 'Deserta', rinviata: 'Rinviata / sospesa', revocata: 'Revocata' };
+  var ESCLASSE = { aggiudicata: 'es-agg', deserta: 'es-des', rinviata: 'es-rin', revocata: 'es-rev', '': 'es-da' };
+  function chLotto(r, l) { return r.cartella + '|' + l.numero; }
+  function nonPub(k) { return !!(AREA.nonPubblicabili || {})[k]; }
+  // asta già passata: la data della gara è prima di oggi (i lotti "non ancora all'asta" non contano)
+  function passata(r, l) { if (l.stato === 'non_in_asta') return false; var a = AGL.astaDi(r, l), fine = AGL.momento(a.data, '23:59'); return !!fine && Date.now() > fine; }
+  function vocePassata(v) { return v.lotti.length > 0 && v.lotti.every(function (l) { return passata(v.r, l); }); }
+  function esitoDi(r, l) {
+    var x = (AREA.esiti || {})[chLotto(r, l)]; if (x && x.e) return x.e;
+    return l.stato === 'venduto' ? 'aggiudicata' : l.stato === 'deserta' ? 'deserta' : l.stato === 'sospesa' ? 'rinviata' : l.stato === 'revocata' ? 'revocata' : '';
+  }
+  var SP = { pub: ['✓ Pubblicata', 'sp-pub'], prog: ['🕒 Programmata', 'sp-prog'], bozza: ['📝 Bozza', 'sp-bozza'], da: ['Da pubblicare', 'sp-da'], np: ['Non pubblicabile', 'sp-np'] };
+  function statoSocial(r, l) {
+    var k = chLotto(r, l); if (nonPub(k)) return 'np';
+    var p = POST[k]; return !p ? 'da' : p.stato === 'pubblicato' ? 'pub' : p.stato === 'approvato' ? 'prog' : 'bozza';
+  }
+  function pillLotto(r, l) {
+    var s = statoSocial(r, l), p = POST[chLotto(r, l)], dt = (s === 'pub' || s === 'prog') && p && p.data ? ' ' + d(p.data).slice(0, 5) : '';
+    return ' <span class="spill ' + SP[s][1] + '">' + SP[s][0] + dt + '</span>';
+  }
+  function pillEsito(r, l) { var es = esitoDi(r, l); return ' <span class="spill ' + ESCLASSE[es] + '">' + (es ? ESITI[es] : 'Esito da verificare') + '</span>'; }
+  function oggiIso() { var t = new Date(); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  // conteggio in alto: aste ancora da fare e pubblicabili (esclude passate, non pubblicabili, nascoste)
+  function barraSocial(attive) {
+    var tot = 0, c = { pub: 0, prog: 0, bozza: 0, da: 0 }, np = 0;
+    attive.forEach(function (v) { v.lotti.forEach(function (l) {
+      if (l.stato !== 'in_asta' || passata(v.r, l)) return;
+      var s = statoSocial(v.r, l); if (s === 'np') { np++; return; } tot++; c[s]++;
+    }); });
+    var oggi = oggiIso(), futuri = Object.keys(POST).map(function (k) { return POST[k]; }).filter(function (p) { return p.stato === 'approvato' && p.data >= oggi; }).sort(function (a, b) { return a.data < b.data ? -1 : 1; });
+    var chip = function (cl, t) { return '<span class="spill ' + cl + '">' + t + '</span>'; };
+    var prog = futuri.length ? chip('sp-prog', '🕒 ' + futuri.length + ' post asta programmati, fino al ' + d(futuri[futuri.length - 1].data).slice(0, 5)) : chip('es-da', '⚠ nessun post asta programmato');
+    $('socialBar').className = !futuri.length ? 'vuota' : (tot && c.pub === tot ? 'tutte' : '');
+    $('socialBar').innerHTML = '<div class="sb1"><b>' + c.pub + ' su ' + tot + '</b>aste pubblicate sui social</div><div class="sbm"><i style="width:' + (tot ? Math.round(c.pub / tot * 100) : 0) + '%"></i></div>' +
+      '<div class="sb2">' + chip('sp-prog', '🕒 ' + c.prog + ' programmate') + chip('sp-bozza', '📝 ' + c.bozza + ' in bozza') + chip('sp-da', c.da + ' da pubblicare') + (np ? chip('sp-np', np + ' non pubblicabili (escluse dal conteggio)') : '') + ' · ' + prog +
+      '<span style="flex:1"></span><span>Il conteggio esclude le aste passate e quelle segnate «Non pubblicabile»</span></div>';
+  }
+  function messaggioErrore(e) { return /sconosciuta/i.test(e.message || '') ? 'Questa funzione non è ancora attiva sul server: prima fai doppio clic su PUBBLICA-STUDIO-SOCIAL.bat, poi riprova.' : e.message; }
+
   function disegna() {
     var mn = $('mostraNasc').checked;
     var A = window.ARCHIVIO.filter(function (r) { return mn || (!eliminata(r.cartella) && !nascosta(r.cartella)); });
     var q = $('cerca').value.toLowerCase().trim(), fs = $('fStato').value, ord = $('ordine').value;
     var aperte = {};
     Array.prototype.forEach.call(document.querySelectorAll('details.asta[open]'), function (x) { aperte[x.getAttribute('data-c')] = 1; });
+    var passateAperte = !!document.querySelector('details.passate[open]') || !!$('cerca').value.trim();
 
     var lottiInAsta = 0, daAggiornare = 0, prossima = null, entro15 = 0;
     A.forEach(function (r) {
@@ -821,11 +886,12 @@
       if (ord === 'valore') { var v = function (x) { return x.lotti.reduce(function (t, l) { return t + (Number(l.stima) || 0); }, 0); }; return v(b) - v(a); }
       return chiave(a) - chiave(b);
     });
+    var h = [], attive = voci.filter(function (v) { return !vocePassata(v); }), passate = voci.filter(vocePassata);
+    barraSocial(attive);
+    function rendiVoci(elenco, inPassate) {
     var perComune = {};
-    voci.forEach(function (v) { (perComune[v.comune] = perComune[v.comune] || []).push(v); });
+    elenco.forEach(function (v) { (perComune[v.comune] = perComune[v.comune] || []).push(v); });
     var ordineComuni = Object.keys(perComune).sort(function (a, b) { return a.localeCompare(b); });
-
-    var h = [];
     ordineComuni.forEach(function (comune) {
       var gruppo = perComune[comune], nl = gruppo.reduce(function (t, v) { return t + v.lotti.length; }, 0);
       h.push('<h3 class="comune">' + esc(comune) + ' <small>' + (nl === 1 ? '1 immobile' : nl + ' immobili') + '</small></h3>');
@@ -839,7 +905,7 @@
       var immobili = L.map(function (l) {
         var ps = POST[r.cartella + '|' + l.numero];
         return '<span class="imm"><b>' + esc(l.indirizzo || l.nome) + '</b>' + (l.tipo ? ' <span class="tipo t-' + l.tipo + '">' + (TIPI[l.tipo] || l.tipo) + '</span>' : '') +
-          (ps && ps.stato === 'pubblicato' ? ' <span class="tipo t-post">Post pubblicato</span>' : '') +
+          (inPassate ? pillEsito(r, l) : (l.stato === 'in_asta' ? pillLotto(r, l) : '')) +
           '<small>' + (LT.length > 1 ? 'Lotto ' + l.numero + ' · ' : '') + esc(l.nome) + ' · offerta minima ' + e(l.offertaMinima) + '</small></span>';
       }).join('');
       var elim = eliminata(r.cartella), nasc = nascosta(r.cartella);
@@ -850,18 +916,24 @@
       var om = '<div class="om"><small>Offerta minima</small><b>' + (omMin ? (L.length > 1 ? 'da ' : '') + e(omMin) : '—') + '</b><span>' + (pRisp > 0 ? '−' + pRisp + '% sulla stima' : (L.length > 1 ? L.length + ' lotti' : '')) + '</span></div>';
       var tv = s ? termineVisite(a) : null, tvM = tv ? AGL.momento(tv.data, '23:59') : null;
       var vai = linkAsta(r, L);
-      h.push('<details class="asta ' + col + (elim || nasc ? ' nascosta' : '') + '" data-c="' + esc(idc) + '"' + (aperte[idc] ? ' open' : '') + '><summary class="capo">' +
+      var el = L.filter(function (l) { return l.stato === 'in_asta' && !passata(r, l); }), nPub = 0, nPar = 0, nNp = 0;
+      el.forEach(function (l) { var q = statoSocial(r, l); if (q === 'np') nNp++; else if (q === 'pub') { nPub++; nPar++; } else if (q !== 'da') nPar++; });
+      var nOk = el.length - nNp, spCl = inPassate || !el.length ? '' : nNp === el.length ? 'cd-np' : nPub === nOk ? 'cd-pub' : nPar ? 'cd-par' : 'cd-da';
+      var pillV = inPassate ? '' : !el.length ? '' : spCl === 'cd-np' ? '<span class="spill sp-np">Non pubblicabile</span>' : spCl === 'cd-pub' ? '<span class="spill sp-pub">✓ ' + (nOk > 1 ? 'Tutti pubblicati (' + nOk + ')' : 'Pubblicata sui social') + '</span>' : spCl === 'cd-par' ? '<span class="spill sp-prog">Social: ' + nPub + ' su ' + nOk + ' pubblicati</span>' : '<span class="spill sp-da">Da pubblicare sui social</span>';
+      var ksNp = el.map(function (l) { return chLotto(r, l); }).join(';;');
+      var npBtn = !el.length || elim ? '' : (nNp === el.length ? '<button type="button" class="mini chiaro" data-az="pubblicabile" data-ks="' + esc(ksNp) + '" title="Rimette l\'asta tra quelle da pubblicare sui social">Rendi pubblicabile</button>' : '<button type="button" class="mini chiaro" data-az="nonpub" data-ks="' + esc(ksNp) + '" title="Segna l\'asta come NON da pubblicare sui social: esce dal conteggio">Non pubblicabile</button>');
+      h.push('<details class="asta ' + col + (spCl ? ' ' + spCl : '') + (elim || nasc ? ' nascosta' : '') + '" data-c="' + esc(idc) + '"' + (aperte[idc] ? ' open' : '') + '><summary class="capo">' +
         '<div class="scad ' + col + '"><small>Scadenza offerte</small><b>' + (s ? d(a.termineOfferte) : '—') + '</b><span>' + (s ? (a.oraTermine ? 'ore ' + a.oraTermine + ' · ' : '') + tra(s.m) : 'nessun lotto in asta') + '</span></div>' +
         om +
         '<div class="esp"><b>' + (a.esperimento ? a.esperimento + '°' : '—') + '</b><small>esperimento</small></div>' +
-        '<h2>' + (elim ? '<span class="tipo t-elim">Eliminata</span> ' : nasc ? '<span class="tipo t-nasc">Nascosta</span> ' : '') + immobili + '<small class="proc">' + r.procedura.titolo + ' – ' + r.procedura.tribunale + '</small></h2>' +        '<div class="info">' +
+        '<h2>' + (elim ? '<span class="tipo t-elim">Eliminata</span> ' : nasc ? '<span class="tipo t-nasc">Nascosta</span> ' : '') + immobili + '<small class="proc">' + r.procedura.titolo + ' – ' + r.procedura.tribunale + '</small></h2>' +        '<div class="info">' + (pillV ? '<div class="chip" style="background:none;padding:0">' + pillV + '</div>' : '') +
           (tv ? '<div class="chip visite' + (tvM && tvM < Date.now() ? ' scaduta' : '') + '"><small>Chiedi la visita entro</small><b>' + d(tv.data) + '</b>' + (tvM && tvM < Date.now() ? ' · scaduto' : tvM ? ' · ' + tra(tvM) : '') + (tv.stima ? '<br><small style="text-transform:none;letter-spacing:0">indicativo: verifica nell\'avviso</small>' : '') + '</div>' : '') +
           '<div class="chip"><small>Data asta</small><b>' + d(a.data) + (a.ora ? ' ore ' + a.ora : '') + '</b></div>' +
           '<div class="chip"><small>Lotti nella stessa asta</small><b>' + nIn + ' su ' + L.length + '</b>' + (nV ? ' · ' + nV + ' venduti' : '') + (nAltro ? ' · ' + nAltro + ' non in asta' : '') + '</div>' +
           '<div class="chip"><small>Dove</small><b>' + (a.portale || '—') + '</b></div>' +
           (r.verificaOnline ? '<div class="chip"><small>Verificato online</small><b>' + d(r.verificaOnline.data) + '</b></div>' : '') +
         '</div>' +
-        '<div class="bottoni">' + (vai ? '<a class="vai" href="' + esc(vai) + '" target="_blank" rel="noopener">Vai all\'asta ↗</a>' : '') +
+        '<div class="bottoni">' + npBtn + (vai ? '<a class="vai" href="' + esc(vai) + '" target="_blank" rel="noopener">Vai all\'asta ↗</a>' : '') +
         (FILE[pdf] ? '<a href="#" data-pdf data-f="' + esc(pdf) + '">Resoconto PDF</a>' : '') +
         (elim ? '<button type="button" class="mini chiaro" data-az="ripristina" data-k="' + esc(r.cartella) + '">Ripristina</button>'
           : (nasc ? '<button type="button" class="mini chiaro" data-az="mostra" data-k="' + esc(r.cartella) + '">Mostra di nuovo</button>'
@@ -886,15 +958,25 @@
         var cli = FILE[fc] ? '<br><a href="#" class="cli" data-pdf data-f="' + esc(fc) + '" data-nome="' + esc(nomeCli) + '" title="PDF del solo lotto, con l\'avvertenza: non sostituisce sopralluogo e Scheda di fattibilità">PDF cliente</a>' : '';
         var kl = r.cartella + '|' + l.numero, ln = nascosta(kl);
         var bl = LT.length > 1 ? '<br><button type="button" class="mini chiaro" style="margin-top:6px" data-az="' + (ln ? 'mostra' : 'nascondi') + '" data-k="' + esc(kl) + '" title="' + (ln ? 'Rimette il lotto nell\'elenco' : 'Toglie solo questo lotto dall\'elenco') + '">' + (ln ? 'Mostra' : 'Nascondi') + '</button>' : '';
-        h.push('<tr' + (ln ? ' class="nascosto"' : '') + '><td data-e="Lotto"><span class="lotto">' + l.numero + '</span>' + bl + cli + '</td><td><b>' + l.nome + '</b>' + (l.comune ? '<br><small style="color:var(--grigio)">' + l.comune + '</small>' : '') + soc + '</td><td data-e="Quota">' + (l.quota || '—') + '</td>' +
+        h.push('<tr' + (ln ? ' class="nascosto"' : '') + '><td data-e="Lotto"><span class="lotto">' + l.numero + '</span>' + bl + cli + (l.stato === 'in_asta' && !passata(r, l) ? '<br><label class="np"><input type="checkbox" data-np data-k="' + esc(kl) + '"' + (nonPub(kl) ? ' checked' : '') + '> Non pubblicabile</label>' : '') + '</td><td><b>' + l.nome + '</b>' + (l.comune ? '<br><small style="color:var(--grigio)">' + l.comune + '</small>' : '') + soc + '</td><td data-e="Quota">' + (l.quota || '—') + '</td>' +
           '<td class="n" data-e="Stima">' + e(l.stima) + (l.stimaNota ? '<br><small>(' + l.stimaNota + ')</small>' : '') + '</td><td class="n" data-e="Base d\'asta">' + e(l.base) + '</td><td class="n" data-e="Offerta minima"><b class="omin">' + e(l.offertaMinima) + '</b>' + sconto + '</td>' +
-          '<td data-e="Valutazione">' + val + '</td><td class="' + st[1] + '" data-e="Stato">' + st[0] + (l.statoNota ? '<br><small>' + l.statoNota + '</small>' : '') + '</td><td data-e="Annuncio">' + cod + '</td></tr>');
+          '<td data-e="Valutazione">' + val + '</td><td class="' + st[1] + '" data-e="Stato">' + st[0] + (l.statoNota ? '<br><small>' + l.statoNota + '</small>' : '') + (passata(r, l) ? '<br><select class="esito" data-es data-k="' + esc(kl) + '"><option value="">Esito da verificare</option>' + Object.keys(ESITI).map(function (x) { return '<option value="' + x + '"' + (esitoDi(r, l) === x ? ' selected' : '') + '>' + ESITI[x] + '</option>'; }).join('') + '</select>' : '') + '</td><td data-e="Annuncio">' + cod + '</td></tr>');
       });
       h.push('</table></div>');
       if (r.copertina && r.copertina.avviso) h.push('<div class="avviso">' + r.copertina.avviso + '</div>');
       h.push('</details>');
       });
     });
+    }
+    rendiVoci(attive, false);
+    if (passate.length) {
+      var cn = { '': 0, aggiudicata: 0, deserta: 0, rinviata: 0, revocata: 0 };
+      passate.forEach(function (v) { v.lotti.forEach(function (l) { cn[esitoDi(v.r, l)]++; }); });
+      var rs = function (cl, n, t) { return n ? '<span class="spill ' + cl + '">' + n + ' ' + t + '</span>' : ''; };
+      h.push('<details class="passate"' + (passateAperte ? ' open' : '') + '><summary>Aste passate (' + passate.length + ') ' + rs('es-da', cn[''], 'esito da verificare') + rs('es-agg', cn.aggiudicata, cn.aggiudicata === 1 ? 'aggiudicata' : 'aggiudicate') + rs('es-des', cn.deserta, cn.deserta === 1 ? 'deserta' : 'deserte') + rs('es-rin', cn.rinviata, 'rinviate') + rs('es-rev', cn.revocata, 'revocate') + '</summary>');
+      rendiVoci(passate, true);
+      h.push('</details>');
+    }
     $('lista').innerHTML = h.join('') || '<div class="vuoto">Nessun immobile corrisponde ai filtri.</div>';
   }
 })();
